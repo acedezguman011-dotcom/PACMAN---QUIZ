@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ICWS Pac-Man Quiz Game</title>
+    <style>
+        :root {
+            --pacman-yellow: #FFFF00;
+            --ghost-red: #FF0000;
+            --maze-blue: #2121DE;
+            --bg-black: #000000;
+            --text-white: #FFFFFF;
+            --success-green: #4CAF50;
+            --error-red: #f44336;
+        }
+
+        body {
+            background-color: #121212;
+            color: var(--text-white);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 50px rgba(0,0,0,0.8);
+            border: 4px solid var(--maze-blue);
+            border-radius: 8px;
+            background: black;
+            outline: none;
+        }
+
+        canvas {
+            display: block;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: -40px;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--pacman-yellow);
+        }
+
+        .modal {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.95);
+            border: 4px solid var(--pacman-yellow);
+            padding: 30px;
+            width: 420px;
+            text-align: center;
+            display: none;
+            z-index: 100;
+            border-radius: 15px;
+            box-shadow: 0 0 30px rgba(0,0,0,1);
+        }
+
+        .options-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .option-btn {
+            background: #222;
+            border: 2px solid #555;
+            color: white;
+            padding: 12px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: all 0.2s;
+            border-radius: 5px;
+            text-align: left;
+        }
+
+        .option-btn:hover {
+            background: var(--maze-blue);
+            border-color: white;
+        }
+
+        #feedback-screen {
+            display: none;
+        }
+
+        .feedback-title {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+
+        .correct { color: var(--success-green); }
+        .incorrect { color: var(--error-red); }
+
+        .btn-primary {
+            background: var(--pacman-yellow);
+            color: black;
+            border: none;
+            padding: 12px 25px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 10px;
+            border-radius: 5px;
+            text-transform: uppercase;
+        }
+
+        .lives-container {
+            display: flex;
+            gap: 5px;
+        }
+
+        .pac-life {
+            width: 20px;
+            height: 20px;
+            background: var(--pacman-yellow);
+            border-radius: 50%;
+            clip-path: polygon(100% 0%, 100% 35%, 50% 50%, 100% 65%, 100% 100%, 0% 100%, 0% 0%);
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1 style="margin:0; font-size: 2.2em; color: var(--pacman-yellow); text-shadow: 2px 2px var(--maze-blue);">ICWS PAC-MAN QUIZ</h1>
+        <p style="margin:5px 0; font-weight: bold; color: #aaa;">Grade 11 CSS: Installation & Configuration</p>
+    </header>
+
+    <main id="game-container" tabindex="0">
+        <div id="ui-layer">
+            <div>SCORE: <span id="score-val">0</span></div>
+            <div>GOAL: <span id="quiz-count">0</span>/10</div>
+            <div id="lives-val" class="lives-container"></div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Screen -->
+        <section id="start-screen" class="modal" style="display: block;">
+            <h2 style="color: var(--pacman-yellow);">System Training Initialized</h2>
+            <p>Eat <b>Power Pellets</b> to trigger questions.</p>
+            <p>Avoid <b>System Bugs</b> (Ghosts)!</p>
+            <p>10 Correct Answers to win.</p>
+            <button class="btn-primary" onclick="startGame()">Start Training</button>
+        </section>
+
+        <!-- Quiz Modal -->
+        <section id="quiz-modal" class="modal">
+            <div id="question-content">
+                <h3 id="quiz-question" style="color: white; margin-top:0;">Question loading...</h3>
+                <div class="options-grid" id="quiz-options"></div>
+            </div>
+            
+            <div id="feedback-screen">
+                <div id="feedback-title" class="feedback-title">CORRECT</div>
+                <p id="feedback-text" style="color: white; font-size: 18px;"></p>
+                <button class="btn-primary" onclick="closeQuiz()">Continue</button>
+            </div>
+        </section>
+
+        <!-- End Screen -->
+        <section id="end-modal" class="modal">
+            <h2 id="end-title">CERTIFICATION COMPLETE</h2>
+            <p id="end-message"></p>
+            <button class="btn-primary" onclick="location.reload()">Restart System</button>
+        </section>
+    </main>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score-val');
+        const quizCountEl = document.getElementById('quiz-count');
+        const livesEl = document.getElementById('lives-val');
+        const quizModal = document.getElementById('quiz-modal');
+        const endModal = document.getElementById('end-modal');
+        const feedbackScreen = document.getElementById('feedback-screen');
+        const questionContent = document.getElementById('question-content');
+
+        const TILE_SIZE = 24;
+        const SPEED = 2; 
+        const WIN_GOAL = 10;
+        
+        const mazeLayout = [
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+            [1,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,1],
+            [1,3,1,1,2,1,1,1,2,1,2,1,1,1,2,1,1,3,1],
+            [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+            [1,2,1,1,2,1,2,1,1,1,1,1,2,1,2,1,1,2,1],
+            [1,2,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,2,1],
+            [1,1,1,1,2,1,1,1,0,1,0,1,1,1,2,1,1,1,1],
+            [1,1,1,1,2,1,0,0,0,0,0,0,0,1,2,1,1,1,1],
+            [1,1,1,1,2,1,0,1,1,4,1,1,0,1,2,1,1,1,1],
+            [0,0,0,0,2,0,0,1,0,0,0,1,0,0,2,0,0,0,0],
+            [1,1,1,1,2,1,0,1,1,1,1,1,0,1,2,1,1,1,1],
+            [1,1,1,1,2,1,0,0,0,0,0,0,0,1,2,1,1,1,1],
+            [1,1,1,1,2,1,0,1,1,1,1,1,0,1,2,1,1,1,1],
+            [1,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,1],
+            [1,2,1,1,2,1,1,1,2,1,2,1,1,1,2,1,1,2,1],
+            [1,3,2,1,2,2,2,2,2,0,2,2,2,2,2,1,2,3,1],
+            [1,1,2,1,2,1,2,1,1,1,1,1,2,1,2,1,2,1,1],
+            [1,2,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,2,1],
+            [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+        ];
+
+        let map = [];
+        let score = 0;
+        let lives = 3;
+        let quizCorrectCount = 0;
+        let gameRunning = false;
+        let animationId;
+        let frameCount = 0;
+        let quizTriggeredInCell = null;
+
+        const questions = [
+            { q: "Which key enters BIOS setup?", a: ["F2/Del", "Ctrl+C", "Shift", "Alt"], correct: 0 },
+            { q: "Standard Windows file system?", a: ["FAT32", "NTFS", "EXT4", "APFS"], correct: 1 },
+            { q: "Purpose of partitioning?", a: ["Clean Dust", "Logical Division", "Speed up WiFi", "Cooling"], correct: 1 },
+            { q: "Communicates hardware to OS?", a: ["Firmware", "App", "Device Driver", "BIOS"], correct: 2 },
+            { q: "Formatting a drive does what?", a: ["Cleans surface", "Erases/Prepares", "Increases RAM", "Changes color"], correct: 1 },
+            { q: "Which tool tests connectivity?", a: ["Ping", "Hammer", "Glue", "Notepad"], correct: 0 },
+            { q: "Minimum RAM for Windows 11?", a: ["1GB", "4GB", "8GB", "16GB"], correct: 1 },
+            { q: "Safe Mode is used for Troubleshooting.", a: ["True", "False"], correct: 0 },
+            { q: "ESD stands for...?", a: ["Extra Solar Drive", "Electrostatic Discharge", "Electronic System Device", "Easy Storage Disk"], correct: 1 },
+            { q: "What does DHCP provide?", a: ["Passwords", "IP Addresses", "Monitor Power", "Sound"], correct: 1 },
+            { q: "Which tool is used to crimp RJ45?", a: ["Screwdriver", "Crimping Tool", "Pliers", "Hammer"], correct: 1 },
+            { q: "A Blue Screen of Death (BSOD) usually indicates?", a: ["System Success", "Critical Error", "Low Battery", "Update Ready"], correct: 1 },
+            { q: "Primary function of a Router?", a: ["Storage", "Connect Networks", "Display Images", "Print files"], correct: 1 },
+            { q: "Which component is the 'brain'?", a: ["Hard Drive", "CPU", "RAM", "Power Supply"], correct: 1 },
+            { q: "CMOS battery failure causes what?", a: ["No Sound", "System Clock Reset", "Virus", "Broken Screen"], correct: 1 }
+        ];
+
+        let availableQuestions = [...questions];
+
+        class Entity {
+            constructor(x, y) {
+                this.startX = x;
+                this.startY = y;
+                this.x = x * TILE_SIZE;
+                this.y = y * TILE_SIZE;
+                this.dir = { x: 0, y: 0 };
+                this.nextDir = { x: 0, y: 0 };
+            }
+            getGridPos() {
+                return {
+                    x: Math.round(this.x / TILE_SIZE),
+                    y: Math.round(this.y / TILE_SIZE)
+                };
+            }
+            canMove(dx, dy) {
+                const pos = this.getGridPos();
+                let nx = pos.x + dx;
+                let ny = pos.y + dy;
+                if (nx < 0) nx = map[0].length - 1;
+                if (nx >= map[0].length) nx = 0;
+                if (ny < 0 || ny >= map.length) return false;
+                return map[ny][nx] !== 1;
+            }
+        }
+
+        class Pacman extends Entity {
+            constructor(x, y) { super(x, y); this.mouth = 0; this.rot = 0; }
+            update() {
+                if (this.x % TILE_SIZE === 0 && this.y % TILE_SIZE === 0) {
+                    if (this.nextDir.x !== 0 || this.nextDir.y !== 0) {
+                        if (this.canMove(this.nextDir.x, this.nextDir.y)) this.dir = { ...this.nextDir };
+                    }
+                    if (!this.canMove(this.dir.x, this.dir.y)) this.dir = { x: 0, y: 0 };
+                }
+                this.x += this.dir.x * SPEED;
+                this.y += this.dir.y * SPEED;
+                
+                if (this.x < -TILE_SIZE/2) this.x = (map[0].length - 1) * TILE_SIZE;
+                if (this.x > (map[0].length - 1) * TILE_SIZE + TILE_SIZE/2) this.x = 0;
+                
+                if (this.dir.x !== 0 || this.dir.y !== 0) {
+                    this.mouth = Math.abs(Math.sin(frameCount * 0.2));
+                    this.rot = this.dir.x === 1 ? 0 : this.dir.x === -1 ? Math.PI : this.dir.y === 1 ? Math.PI/2 : -Math.PI/2;
+                }
+                this.handleCollisions();
+            }
+            handleCollisions() {
+                const p = this.getGridPos();
+                if (p.y < 0 || p.y >= map.length) return;
+                const cell = map[p.y][p.x];
+                
+                if (cell === 2) { 
+                    map[p.y][p.x] = 0; 
+                    score += 10; 
+                    updateUI(); 
+                }
+                else if (cell === 3) {
+                    const posKey = `${p.x},${p.y}`;
+                    if (quizTriggeredInCell !== posKey) {
+                        map[p.y][p.x] = 0; 
+                        score += 50; 
+                        quizTriggeredInCell = posKey;
+                        triggerQuiz(); 
+                    }
+                } else {
+                    quizTriggeredInCell = null;
+                }
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x + TILE_SIZE/2, this.y + TILE_SIZE/2);
+                ctx.rotate(this.rot);
+                ctx.fillStyle = '#FFFF00';
+                ctx.beginPath();
+                const bite = this.mouth * 0.25;
+                ctx.arc(0, 0, TILE_SIZE/2 - 1, bite * Math.PI, (2 - bite) * Math.PI);
+                ctx.lineTo(0, 0);
+                ctx.fill();
+                ctx.fillStyle = 'black';
+                ctx.beginPath();
+                ctx.arc(2, -5, 2, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        class Ghost extends Entity {
+            constructor(x, y, color) {
+                super(x, y);
+                this.color = color;
+                this.frightened = false;
+                this.dir = { x: 0, y: -1 };
+            }
+            reset() {
+                this.x = this.startX * TILE_SIZE;
+                this.y = this.startY * TILE_SIZE;
+                this.frightened = false;
+                this.dir = { x: 0, y: -1 };
+            }
+            update() {
+                if (this.x % TILE_SIZE === 0 && this.y % TILE_SIZE === 0) {
+                    const possible = [{x:1, y:0}, {x:-1, y:0}, {x:0, y:1}, {x:0, y:-1}].filter(d => {
+                        if (d.x === -this.dir.x && d.y === -this.dir.y) return false;
+                        return this.canMove(d.x, d.y);
+                    });
+                    
+                    if (possible.length > 0) {
+                        if (!this.frightened && Math.random() < 0.7) {
+                            possible.sort((a, b) => {
+                                const distA = Math.hypot((this.x + a.x*TILE_SIZE) - pacman.x, (this.y + a.y*TILE_SIZE) - pacman.y);
+                                const distB = Math.hypot((this.x + b.x*TILE_SIZE) - pacman.x, (this.y + b.y*TILE_SIZE) - pacman.y);
+                                return distA - distB;
+                            });
+                            this.dir = possible[0];
+                        } else {
+                            this.dir = possible[Math.floor(Math.random() * possible.length)];
+                        }
+                    } else {
+                        this.dir = { x: -this.dir.x, y: -this.dir.y };
+                    }
+                }
+                
+                if (this.canMove(this.dir.x, this.dir.y) || (this.x % TILE_SIZE !== 0 || this.y % TILE_SIZE !== 0)) {
+                    const s = this.frightened ? 1 : SPEED;
+                    this.x += this.dir.x * s;
+                    this.y += this.dir.y * s;
+                } else {
+                    this.x = Math.round(this.x / TILE_SIZE) * TILE_SIZE;
+                    this.y = Math.round(this.y / TILE_SIZE) * TILE_SIZE;
+                }
+                
+                const d = Math.hypot(this.x - pacman.x, this.y - pacman.y);
+                if (d < TILE_SIZE * 0.8) {
+                    if (this.frightened) { 
+                        this.reset();
+                        score += 200; 
+                        updateUI(); 
+                    } else { 
+                        loseLife(); 
+                    }
+                }
+            }
+            draw() {
+                const centerX = this.x + TILE_SIZE/2;
+                const centerY = this.y + TILE_SIZE/2;
+                const r = TILE_SIZE/2 - 2;
+                
+                ctx.fillStyle = this.frightened ? '#2121DE' : this.color;
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, r, Math.PI, 0);
+                ctx.lineTo(centerX + r, centerY + r);
+                
+                const waves = 3;
+                const waveStep = (r * 2) / waves;
+                for (let i = 0; i <= waves; i++) {
+                    const waveX = (centerX + r) - (i * waveStep);
+                    const waveY = (centerY + r) + (i % 2 === 0 ? 0 : -4);
+                    ctx.lineTo(waveX, waveY);
+                }
+                ctx.lineTo(centerX - r, centerY);
+                ctx.fill();
+                
+                ctx.fillStyle = "white";
+                const ox = (this.dir.x || 0) * 2;
+                const oy = (this.dir.y || 0) * 2;
+                
+                ctx.beginPath();
+                ctx.arc(centerX - 4, centerY - 2, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(centerX + 4, centerY - 2, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = this.frightened ? "white" : "black";
+                ctx.beginPath();
+                ctx.arc(centerX - 4 + ox, centerY - 2 + oy, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(centerX + 4 + ox, centerY - 2 + oy, 1.8, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (this.frightened) {
+                    ctx.strokeStyle = "white";
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(centerX - 5, centerY + 5);
+                    for(let i=0; i<5; i++) {
+                        ctx.lineTo(centerX - 5 + (i*2), centerY + (i%2 === 0 ? 5 : 7));
+                    }
+                    ctx.stroke();
+                }
+            }
+        }
+
+        let pacman, ghosts = [];
+
+        function initGame() {
+            map = mazeLayout.map(row => [...row]);
+            pacman = new Pacman(9, 15);
+            ghosts = [
+                new Ghost(9, 7, '#FF0000'),
+                new Ghost(8, 8, '#FFB8FF'),
+                new Ghost(10, 8, '#00FFFF'),
+                new Ghost(9, 9, '#FFB852')
+            ];
+            updateUI();
+        }
+
+        function triggerQuiz() {
+            gameRunning = false;
+            questionContent.style.display = 'block';
+            feedbackScreen.style.display = 'none';
+            if (availableQuestions.length === 0) availableQuestions = [...questions];
+            const idx = Math.floor(Math.random() * availableQuestions.length);
+            const q = availableQuestions.splice(idx, 1)[0];
+            document.getElementById('quiz-question').innerText = q.q;
+            const optionsBox = document.getElementById('quiz-options');
+            optionsBox.innerHTML = '';
+            q.a.forEach((opt, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.innerText = opt;
+                btn.onclick = () => showFeedback(i === q.correct, q.a[q.correct]);
+                optionsBox.appendChild(btn);
+            });
+            quizModal.style.display = 'block';
+        }
+
+        function showFeedback(isCorrect, correctAnswerText) {
+            questionContent.style.display = 'none';
+            feedbackScreen.style.display = 'block';
+            const fTitle = document.getElementById('feedback-title');
+            const fText = document.getElementById('feedback-text');
+            if (isCorrect) {
+                fTitle.innerText = "CORRECT!";
+                fTitle.className = "feedback-title correct";
+                fText.innerText = "Systems optimized. Score increased!";
+                score += 1000;
+                quizCorrectCount++;
+                ghosts.forEach(g => g.frightened = true);
+                setTimeout(() => ghosts.forEach(g => g.frightened = false), 8000);
+            } else {
+                fTitle.innerText = "SYSTEM ERROR";
+                fTitle.className = "feedback-title incorrect";
+                fText.innerHTML = `Incorrect configuration.<br>Correct answer: <b>${correctAnswerText}</b>`;
+                loseLife();
+            }
+            updateUI();
+        }
+
+        function closeQuiz() {
+            quizModal.style.display = 'none';
+            if (quizCorrectCount >= WIN_GOAL) endGame(true);
+            else if (lives > 0) { 
+                spawnRandomPowerPellet(); 
+                gameRunning = true; 
+            }
+        }
+
+        function spawnRandomPowerPellet() {
+            let placed = false;
+            let attempts = 0;
+            while (!placed && attempts < 100) {
+                const rx = Math.floor(Math.random() * map[0].length);
+                const ry = Math.floor(Math.random() * map.length);
+                const p = pacman.getGridPos();
+                if ((map[ry][rx] === 2 || map[ry][rx] === 0) && (rx !== p.x || ry !== p.y)) { 
+                    map[ry][rx] = 3; 
+                    placed = true; 
+                }
+                attempts++;
+            }
+        }
+
+        function loseLife() {
+            lives--;
+            updateUI();
+            if (lives <= 0) endGame(false);
+            else {
+                pacman.x = 9 * TILE_SIZE;
+                pacman.y = 15 * TILE_SIZE;
+                pacman.dir = {x:0, y:0};
+                pacman.nextDir = {x:0, y:0};
+                ghosts.forEach(g => g.reset());
+                gameRunning = true;
+            }
+        }
+
+        function updateUI() {
+            scoreEl.innerText = score;
+            quizCountEl.innerText = quizCorrectCount;
+            livesEl.innerHTML = '';
+            for(let i=0; i<lives; i++) {
+                const life = document.createElement('div');
+                life.className = 'pac-life';
+                livesEl.appendChild(life);
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = 'black';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            frameCount++;
+            
+            for (let y = 0; y < map.length; y++) {
+                for (let x = 0; x < map[y].length; x++) {
+                    const cell = map[y][x];
+                    if (cell === 1) {
+                        ctx.strokeStyle = '#2121DE';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(x * TILE_SIZE + 3, y * TILE_SIZE + 3, TILE_SIZE - 6, TILE_SIZE - 6);
+                    } else if (cell === 2) {
+                        ctx.fillStyle = '#ffb8ae';
+                        ctx.beginPath();
+                        ctx.arc(x * TILE_SIZE + TILE_SIZE/2, y * TILE_SIZE + TILE_SIZE/2, 2, 0, Math.PI*2);
+                        ctx.fill();
+                    } else if (cell === 3) {
+                        ctx.fillStyle = (frameCount % 30 < 15) ? 'white' : '#FFB8FF';
+                        ctx.beginPath();
+                        ctx.arc(x * TILE_SIZE + TILE_SIZE/2, y * TILE_SIZE + TILE_SIZE/2, 7, 0, Math.PI*2);
+                        ctx.fill();
+                    }
+                }
+            }
+            
+            pacman.draw();
+            ghosts.forEach(g => g.draw());
+            
+            if (gameRunning) { 
+                pacman.update(); 
+                ghosts.forEach(g => g.update()); 
+            }
+            
+            animationId = requestAnimationFrame(draw);
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').style.display = 'none';
+            canvas.width = mazeLayout[0].length * TILE_SIZE;
+            canvas.height = mazeLayout.length * TILE_SIZE;
+            initGame();
+            gameRunning = true;
+            if (!animationId) draw();
+        }
+
+        function endGame(win) {
+            gameRunning = false;
+            endModal.style.display = 'block';
+            document.getElementById('end-title').innerText = win ? "CERTIFIED" : "SYSTEM FAILURE";
+            document.getElementById('end-message').innerText = win ? `Excellent! You passed with ${score} points!` : `System Crash. Score: ${score}.`;
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (!gameRunning) return;
+            switch(e.key) {
+                case 'ArrowUp': pacman.nextDir = {x:0, y:-1}; break;
+                case 'ArrowDown': pacman.nextDir = {x:0, y:1}; break;
+                case 'ArrowLeft': pacman.nextDir = {x:-1, y:0}; break;
+                case 'ArrowRight': pacman.nextDir = {x:1, y:0}; break;
+            }
+        });
+    </script>
+</body>
+</html>
